@@ -1,0 +1,97 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Swahilipot Live — Kenyan Coast Radio{% endblock %}
+
+{% block content %}
+
+<!-- SLIDESHOW -->
+<div class="slideshow" id="slideshow">
+  {% for show in shows %}
+  <div class="slide {% if forloop.first %}active{% endif %}" data-index="{{ forloop.counter0 }}">
+    {% if show.banner %}
+      <div class="slide-bg" style="background-image: url('{{ show.banner.url }}');"></div>
+    {% else %}
+      <div class="slide-bg slide-bg-fallback"></div>
+    {% endif %}
+    <div class="slide-overlay"></div>
+    <div class="slide-content">
+      <div class="slide-badge">
+        <span class="live-dot"></span> Live on air
+      </div>
+      <h1 class="slide-title">{{ show.name }}</h1>
+      {% if show.host %}
+        <p class="slide-host">Hosted by {{ show.host }}</p>
+      {% endif %}
+      {% if show.schedule %}
+        <p class="slide-schedule">{{ show.schedule }}</p>
+      {% endif %}
+      <a href="{% url 'shows:detail' show.pk %}" class="slide-btn">About this show</a>
+    </div>
+  </div>
+  {% empty %}
+  <div class="slide active">
+    <div class="slide-bg slide-bg-fallback"></div>
+    <div class="slide-overlay"></div>
+    <div class="slide-content">
+      <div class="slide-badge"><span class="live-dot"></span> Live on air</div>
+      <h1 class="slide-title">Swahilipot FM</h1>
+      <p class="slide-host">Your daily mix from the Kenyan Coast</p>
+    </div>
+  </div>
+  {% endfor %}
+
+  <!-- Dots -->
+  <div class="slide-dots" id="slide-dots">
+    {% for show in shows %}
+    <button class="dot {% if forloop.first %}active{% endif %}" onclick="goToSlide({{ forloop.counter0 }})" aria-label="{{ show.name }}"></button>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- SHOWS GRID -->
+<section class="section">
+  <h2 class="section-title">Our Shows</h2>
+  <div class="shows-grid">
+    {% for show in shows %}
+    <a href="{% url 'shows:detail' show.pk %}" class="show-card">
+      {% if show.banner %}
+        <div class="show-card-img" style="background-image: url('{{ show.banner.url }}');"></div>
+      {% else %}
+        <div class="show-card-img show-card-img-fallback"></div>
+      {% endif %}
+      <div class="show-card-body">
+        <div class="show-card-name">{{ show.name }}</div>
+        {% if show.host %}<div class="show-card-host">{{ show.host }}</div>{% endif %}
+        {% if show.schedule %}<div class="show-card-time">{{ show.schedule }}</div>{% endif %}
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const slides = document.querySelectorAll('.slide');
+const dots   = document.querySelectorAll('.dot');
+let current  = 0;
+let timer;
+
+function goToSlide(n) {
+  slides[current].classList.remove('active');
+  dots[current] && dots[current].classList.remove('active');
+  current = (n + slides.length) % slides.length;
+  slides[current].classList.add('active');
+  dots[current] && dots[current].classList.add('active');
+  resetTimer();
+}
+
+function resetTimer() {
+  clearInterval(timer);
+  timer = setInterval(() => goToSlide(current + 1), 5000);
+}
+
+if (slides.length > 1) resetTimer();
+</script>
+{% endblock %}

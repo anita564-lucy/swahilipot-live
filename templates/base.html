@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Swahilipot Live{% endblock %}</title>
+  {% load static %}
+  <link rel="stylesheet" href="{% static 'css/main.css' %}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+
+<!-- Sticky radio player bar -->
+<div class="player-bar" id="player-bar">
+  <div class="player-inner">
+    <div class="player-logo">
+      <img src="{% static 'img/logo.png' %}" alt="Swahilipot FM" onerror="this.style.display='none'">
+      <span class="logo-fallback">SPot FM</span>
+    </div>
+    <div class="player-info">
+      <div class="player-name">Swahilipot FM <span class="air-pill" id="air-pill">Off air</span></div>
+      <div class="player-sub" id="player-sub">91.7 · Mombasa &nbsp;|&nbsp; 91.9 · Lamu &nbsp;|&nbsp; 91.5 · Taita Taveta</div>
+    </div>
+    <div class="player-controls">
+      <input type="range" min="0" max="100" value="80" id="vol-slider" title="Volume">
+      <button class="play-btn" id="play-btn" onclick="togglePlay()" aria-label="Play or pause">
+        <span id="play-icon">▶</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Nav -->
+<nav class="navbar">
+  <a href="{% url 'radio:home' %}" class="nav-brand">
+    <img src="{% static 'img/logo.png' %}" alt="Swahilipot FM" onerror="this.style.display='none'">
+    Swahilipot Live
+  </a>
+  <div class="nav-links">
+    <a href="{% url 'radio:home' %}">Home</a>
+    <a href="{% url 'shows:list' %}">Shows</a>
+    <a href="{% url 'qa:dashboard' %}">Host Q&A</a>
+  </div>
+</nav>
+
+<main class="main-content">
+  {% block content %}{% endblock %}
+</main>
+
+<audio id="audio" preload="none"></audio>
+
+<script>
+const STREAM = "{{ stream_url|default:'https://swahilipotfm.out.airtime.pro:8000/swahilipotfm_b' }}";
+const audio  = document.getElementById('audio');
+let playing  = false;
+audio.volume = 0.8;
+
+audio.addEventListener('playing', () => {
+  playing = true;
+  document.getElementById('play-icon').textContent = '⏸';
+  document.getElementById('air-pill').textContent  = 'On air';
+  document.getElementById('air-pill').className    = 'air-pill on';
+  document.getElementById('player-sub').textContent = 'Streaming live · Swahilipot FM';
+});
+audio.addEventListener('waiting', () => {
+  document.getElementById('player-sub').textContent = 'Buffering...';
+});
+['pause','ended','error'].forEach(e => audio.addEventListener(e, onStop));
+
+function onStop() {
+  playing = false;
+  document.getElementById('play-icon').textContent = '▶';
+  document.getElementById('air-pill').textContent  = 'Off air';
+  document.getElementById('air-pill').className    = 'air-pill';
+  document.getElementById('player-sub').textContent = '91.7 · Mombasa | 91.9 · Lamu | 91.5 · Taita Taveta';
+}
+
+function togglePlay() {
+  if (playing) { audio.pause(); audio.src = ''; }
+  else { audio.src = STREAM; audio.play().catch(() => {}); }
+}
+
+document.getElementById('vol-slider').addEventListener('input', e => {
+  audio.volume = e.target.value / 100;
+});
+</script>
+
+{% block extra_js %}{% endblock %}
+</body>
+</html>

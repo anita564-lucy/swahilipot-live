@@ -1,0 +1,255 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Host Q&A Dashboard — Swahilipot Live{% endblock %}
+
+{% block content %}
+<section class="section">
+  <div class="qa-header">
+    <div>
+      <h2 class="section-title" style="margin:0">Host Q&A Dashboard</h2>
+      <p class="qa-sub">Launch questions · Log callers · Track answers</p>
+    </div>
+    <span class="air-pill" id="qa-air-pill">Off air</span>
+  </div>
+
+  <!-- Stats -->
+  <div class="stat-row">
+    <div class="stat-card"><div class="stat-n" id="st-q">0</div><div class="stat-l">Questions</div></div>
+    <div class="stat-card"><div class="stat-n" id="st-c">0</div><div class="stat-l">Correct answers</div></div>
+    <div class="stat-card"><div class="stat-n" id="st-r">0</div><div class="stat-l">This round</div></div>
+  </div>
+
+  <!-- Setup -->
+  <div class="qa-card" id="qa-setup">
+    <div class="qa-card-title">Set up question</div>
+
+    <label class="field-label">Show</label>
+    <select id="show-select" class="field-input">
+      <option value="">— Select a show —</option>
+      {% for show in shows %}
+      <option value="{{ show.pk }}" {% if request.GET.show == show.pk|stringformat:"s" %}selected{% endif %}>{{ show.name }}</option>
+      {% endfor %}
+    </select>
+
+    <label class="field-label">Question</label>
+    <textarea id="q-text" class="field-input" rows="2" placeholder="Type the question..."></textarea>
+
+    <label class="field-label">Answer options</label>
+    <div class="opts-grid">
+      <div class="opt-row"><span class="opt-key">A</span><input type="text" id="o-a" class="field-input" placeholder="Option A"></div>
+      <div class="opt-row"><span class="opt-key">B</span><input type="text" id="o-b" class="field-input" placeholder="Option B"></div>
+      <div class="opt-row"><span class="opt-key">C</span><input type="text" id="o-c" class="field-input" placeholder="Option C (optional)"></div>
+      <div class="opt-row"><span class="opt-key">D</span><input type="text" id="o-d" class="field-input" placeholder="Option D (optional)"></div>
+    </div>
+
+    <label class="field-label">Correct answer</label>
+    <div class="correct-row">
+      <button class="ans-btn" onclick="pickAns('A')">A</button>
+      <button class="ans-btn" onclick="pickAns('B')">B</button>
+      <button class="ans-btn" onclick="pickAns('C')">C</button>
+      <button class="ans-btn" onclick="pickAns('D')">D</button>
+    </div>
+
+    <button class="btn-primary" style="width:100%;margin-top:1rem" onclick="launchQuestion()">▶ Launch question on air</button>
+    <div class="err-msg" id="err-msg"></div>
+  </div>
+
+  <!-- Live -->
+  <div class="qa-card live-card" id="qa-live" style="display:none">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem">
+      <span class="live-badge">● Live — Question <span id="live-qnum">1</span></span>
+      <button class="btn-secondary" onclick="endQuestion()">End question</button>
+    </div>
+    <div class="live-q" id="live-q-text"></div>
+    <div class="live-opts" id="live-opts"></div>
+    <div class="live-correct">Correct answer: <strong id="live-correct-lbl"></strong></div>
+  </div>
+
+  <!-- Caller log -->
+  <div class="qa-card" id="caller-card" style="display:none">
+    <div class="qa-card-title">Log correct answers</div>
+    <p class="qa-sub" style="margin-bottom:.75rem">Add listeners who answered correctly</p>
+    <div class="add-caller-row">
+      <input type="text" id="caller-name" class="field-input" placeholder="Listener name" style="flex:1;margin:0">
+      <button class="via-btn active" id="via-call" onclick="setVia('call')">📞 Call</button>
+      <button class="via-btn" id="via-text" onclick="setVia('text')">💬 Text</button>
+      <button class="btn-primary" onclick="addCaller()">Add</button>
+    </div>
+    <div id="callers-list" style="margin-top:1rem">
+      <p class="empty-msg">No correct answers logged yet</p>
+    </div>
+  </div>
+
+  <!-- History -->
+  <div class="qa-card" id="qa-history" style="display:none">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.75rem">
+      <div class="qa-card-title" style="margin:0">Past questions</div>
+      <button class="btn-secondary" onclick="loadHistory()">Refresh</button>
+    </div>
+    <div id="history-list"><p class="empty-msg">No questions yet</p></div>
+  </div>
+
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const CSRF = '{{ csrf_token }}';
+let correctAns  = null;
+let currentQId  = null;
+let via         = 'call';
+let qCount      = 0;
+let totalCorrect= 0;
+let roundCorrect= 0;
+
+function pickAns(l) {
+  correctAns = l;
+  document.querySelectorAll('.ans-btn').forEach(b => b.classList.toggle('active', b.textContent.trim() === l));
+}
+
+function setVia(v) {
+  via = v;
+  document.getElementById('via-call').classList.toggle('active', v === 'call');
+  document.getElementById('via-text').classList.toggle('active', v === 'text');
+}
+
+async function launchQuestion() {
+  const showId = document.getElementById('show-select').value;
+  const text   = document.getElementById('q-text').value.trim();
+  const optA   = document.getElementById('o-a').value.trim();
+  const optB   = document.getElementById('o-b').value.trim();
+  const optC   = document.getElementById('o-c').value.trim();
+  const optD   = document.getElementById('o-d').value.trim();
+
+  if (!showId || !text || !optA || !optB || !correctAns) {
+    showErr('Please select a show, fill in the question, at least options A & B, and select the correct answer.');
+    return;
+  }
+  const res  = await fetch('/qa/launch/', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json','X-CSRFToken': CSRF},
+    body: JSON.stringify({show_id: showId, text, option_a: optA, option_b: optB, option_c: optC, option_d: optD, correct: correctAns})
+  });
+  const data = await res.json();
+  if (!data.success) { showErr('Could not launch question.'); return; }
+
+  currentQId   = data.question_id;
+  qCount++;
+  roundCorrect = 0;
+  updateStats();
+
+  document.getElementById('live-qnum').textContent    = qCount;
+  document.getElementById('live-q-text').textContent  = text;
+  document.getElementById('live-correct-lbl').textContent = correctAns + '. ' + [optA,optB,optC,optD][['A','B','C','D'].indexOf(correctAns)];
+
+  const opts = {A:optA,B:optB,C:optC,D:optD};
+  document.getElementById('live-opts').innerHTML = ['A','B','C','D']
+    .filter(l => opts[l])
+    .map(l => `<div class="live-opt${l===correctAns?' correct':''}">${l}. ${opts[l]}</div>`).join('');
+
+  document.getElementById('callers-list').innerHTML = '<p class="empty-msg">No correct answers logged yet</p>';
+  document.getElementById('qa-setup').style.display  = 'none';
+  document.getElementById('qa-live').style.display   = 'block';
+  document.getElementById('caller-card').style.display = 'block';
+  document.getElementById('qa-air-pill').textContent = 'On air';
+  document.getElementById('qa-air-pill').className   = 'air-pill on';
+}
+
+async function addCaller() {
+  const name = document.getElementById('caller-name').value.trim();
+  if (!name || !currentQId) return;
+  const res  = await fetch('/qa/caller/add/', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json','X-CSRFToken': CSRF},
+    body: JSON.stringify({question_id: currentQId, name, via})
+  });
+  const data = await res.json();
+  if (data.success) {
+    roundCorrect++; totalCorrect++;
+    updateStats();
+    renderCallers(data.callers);
+    document.getElementById('caller-name').value = '';
+  }
+}
+
+async function removeCaller(id) {
+  const res  = await fetch('/qa/caller/delete/', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json','X-CSRFToken': CSRF},
+    body: JSON.stringify({caller_id: id})
+  });
+  const data = await res.json();
+  if (data.success) {
+    roundCorrect = Math.max(0, roundCorrect - 1);
+    totalCorrect = Math.max(0, totalCorrect - 1);
+    updateStats();
+    const el = document.getElementById('caller-' + id);
+    if (el) el.remove();
+  }
+}
+
+function renderCallers(callers) {
+  if (!callers.length) {
+    document.getElementById('callers-list').innerHTML = '<p class="empty-msg">No correct answers logged yet</p>';
+    return;
+  }
+  document.getElementById('callers-list').innerHTML = callers.map(c => `
+    <div class="caller-row" id="caller-${c.id}">
+      <div class="caller-avatar">${c.name.substring(0,2).toUpperCase()}</div>
+      <div style="flex:1">
+        <div class="caller-name">${c.name}</div>
+        <span class="via-badge via-${c.via}">${c.via === 'call' ? 'Called in' : 'Texted in'}</span>
+      </div>
+      <button class="btn-danger-sm" onclick="removeCaller(${c.id})">✕</button>
+    </div>`).join('');
+}
+
+function endQuestion() {
+  document.getElementById('qa-setup').style.display   = 'block';
+  document.getElementById('qa-live').style.display    = 'none';
+  document.getElementById('caller-card').style.display = 'none';
+  document.getElementById('qa-history').style.display = 'block';
+  document.getElementById('qa-air-pill').textContent  = 'Off air';
+  document.getElementById('qa-air-pill').className    = 'air-pill';
+  ['q-text','o-a','o-b','o-c','o-d'].forEach(id => document.getElementById(id).value = '');
+  document.querySelectorAll('.ans-btn').forEach(b => b.classList.remove('active'));
+  correctAns = null; currentQId = null;
+  loadHistory();
+}
+
+async function loadHistory() {
+  const showId = document.getElementById('show-select').value;
+  const url    = '/qa/history/' + (showId ? '?show_id=' + showId : '');
+  const res    = await fetch(url);
+  const data   = await res.json();
+  const div    = document.getElementById('history-list');
+  if (!data.questions.length) { div.innerHTML = '<p class="empty-msg">No questions yet</p>'; return; }
+  div.innerHTML = data.questions.map((q, i) => `
+    <div class="history-item">
+      <div class="history-meta">${q.show} · ${q.created_at}</div>
+      <div class="history-q">${q.text}</div>
+      <div class="history-correct">Correct: ${q.correct}. ${q.correct_text}</div>
+      ${q.callers.length ? `<div class="history-callers">${q.callers.map(c=>`${c.name} (${c.via})`).join(', ')}</div>` : ''}
+    </div>`).join('');
+}
+
+function updateStats() {
+  document.getElementById('st-q').textContent = qCount;
+  document.getElementById('st-c').textContent = totalCorrect;
+  document.getElementById('st-r').textContent = roundCorrect;
+}
+
+function showErr(msg) {
+  const el = document.getElementById('err-msg');
+  el.textContent = msg; el.style.display = 'block';
+  setTimeout(() => el.style.display = 'none', 4000);
+}
+
+// Auto-select show from URL param
+window.addEventListener('DOMContentLoaded', () => {
+  const params = new URLSearchParams(window.location.search);
+  const show   = params.get('show');
+  if (show) document.getElementById('show-select').value = show;
+});
+</script>
+{% endblock %}

@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+{% block title %}{{ show.name }} — Swahilipot Live{% endblock %}
+{% block content %}
+
+{% if show.banner %}
+<div class="show-hero" style="background-image: url('{{ show.banner.url }}');">
+{% else %}
+<div class="show-hero show-hero-fallback">
+{% endif %}
+  <div class="show-hero-overlay"></div>
+  <div class="show-hero-content">
+    <h1 class="show-hero-title">{{ show.name }}</h1>
+    {% if show.host %}<p class="show-hero-host">Hosted by {{ show.host }}</p>{% endif %}
+  </div>
+</div>
+
+<section class="section">
+  <div class="show-detail-card">
+    {% if show.description %}
+    <p class="show-description">{{ show.description }}</p>
+    {% endif %}
+
+    <div class="show-meta-row">
+      {% if show.schedule %}
+      <div class="show-meta-item">
+        <span class="meta-label">Schedule</span>
+        <span class="meta-value">{{ show.schedule }}</span>
+      </div>
+      {% endif %}
+      <div class="show-meta-item">
+        <span class="meta-label">Frequency</span>
+        <span class="meta-value">{{ show.get_frequency_display }}</span>
+      </div>
+    </div>
+
+    <div class="show-detail-actions">
+      <a href="{% url 'qa:dashboard' %}?show={{ show.pk }}" class="btn-primary">Open Host Q&A for this show</a>
+      <a href="{% url 'shows:list' %}" class="btn-secondary">← All shows</a>
+    </div>
+  </div>
+</section>
+{% endblock %}
